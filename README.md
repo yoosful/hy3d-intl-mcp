@@ -183,6 +183,7 @@ The installed machine-wide CLI action catalog may be older than the API document
 
 ```bash
 uv sync --locked
+mkdir -p .pytest_cache
 uv run pytest --basetemp=.pytest_cache/tmp -q
 uv run ruff check .
 uv run ruff format --check .

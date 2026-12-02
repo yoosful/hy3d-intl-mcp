@@ -81,3 +81,24 @@ def test_real_stdio_mcp_discovery_and_preview_without_credentials():
                     assert missing.isError is True
 
     anyio.run(session_test)
+
+
+def test_sdk_debug_logging_does_not_expose_request_credentials(monkeypatch, caplog):
+    import logging
+
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_ID", "sensitive-id-marker")
+    monkeypatch.setenv("TENCENTCLOUD_SECRET_KEY", "sensitive-key-marker")
+    monkeypatch.setenv("TENCENTCLOUD_TOKEN", "sensitive-token-marker")
+    caplog.set_level(logging.DEBUG)
+    logging.getLogger("tencentcloud_sdk_common").setLevel(logging.DEBUG)
+    sdk = make_sdk_client(Config())
+    response = requests.Response()
+    response.status_code = 200
+    response._content = json.dumps({"Response": {"JobId": "j1", "RequestId": "r1"}}).encode()
+    response.raw = Mock(version=11)
+    response.reason = "OK"
+    sdk.request.conn.request = Mock(return_value=response)
+    GlobalClient(Config(), sdk_client=sdk).submit(
+        build_request(model="3.1", prompt="sensitive-prompt-marker")
+    )
+    assert "sensitive-" not in caplog.text

@@ -4,11 +4,20 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal
 
+import anyio
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, ConfigDict, Field
 
-from .core import GlobalClient, build_request, capabilities, check_config, preview
+from .core import (
+    APIError,
+    GlobalClient,
+    build_request,
+    capabilities,
+    check_config,
+    preview,
+    validate_wait_options,
+)
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True)
 SUBMISSION = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False)
@@ -160,7 +169,7 @@ def hy3d_preview_generation(
 
 
 @mcp.tool(annotations=SUBMISSION)
-def hy3d_submit_generation(
+async def hy3d_submit_generation(
     model: Model,
     prompt: Prompt = None,
     image_url: ImageURL = None,
@@ -190,21 +199,21 @@ def hy3d_submit_generation(
         polygon_type,
         multi_view_images,
     )
-    return GlobalClient().submit(body)
+    return await anyio.to_thread.run_sync(GlobalClient().submit, body)
 
 
 @mcp.tool(annotations=READ_ONLY)
-def hy3d_query_job(
+async def hy3d_query_job(
     job_id: Annotated[
         str, Field(description="Job ID returned by the original Global Pro submission.")
     ],
 ) -> dict[str, Any]:
     """Query one original Global Pro job. Preserve provider fields; never submit."""
-    return GlobalClient().query(job_id)
+    return await anyio.to_thread.run_sync(GlobalClient().query, job_id)
 
 
 @mcp.tool(annotations=READ_ONLY)
-def hy3d_wait_job(
+async def hy3d_wait_job(
     job_id: Annotated[str, Field(description="Job ID from the original Global Pro submission.")],
     max_queries: Annotated[
         int, Field(description="Bounded number of queries, 1 to 60.", ge=1, le=60)
@@ -218,7 +227,22 @@ def hy3d_wait_job(
     polling_exhausted means the job is still pending, not cancelled. Default: 3 queries, 10s apart.
     Increase the client's timeout for longer polling. No submission or automatic retry.
     """
-    return GlobalClient().wait(job_id, max_queries=max_queries, interval_seconds=interval_seconds)
+    validate_wait_options(max_queries, interval_seconds)
+    client = GlobalClient()
+    for index in range(max_queries):
+        await anyio.lowlevel.checkpoint()
+        result = await anyio.to_thread.run_sync(client.query, job_id)
+        status = result["provider_response"].get("Status")
+        if status not in {"WAIT", "RUN", "DONE", "FAIL"}:
+            raise APIError("UnknownStatus", "Provider returned an undocumented job status")
+        result["queries_performed"] = index + 1
+        result["polling_exhausted"] = False
+        if status in {"DONE", "FAIL"}:
+            return result
+        if index + 1 < max_queries:
+            await anyio.sleep(interval_seconds)
+    result["polling_exhausted"] = True
+    return result
 
 
 def main() -> None:

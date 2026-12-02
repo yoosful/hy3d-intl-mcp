@@ -6,6 +6,7 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 from pathlib import Path
 
 from .core import APIError, Config, GlobalClient, build_request, capabilities, check_config, preview
@@ -65,6 +66,19 @@ def _write_receipt(stream, result: dict) -> None:
     os.fsync(stream.fileno())
 
 
+def _replace_receipt(path: Path, result: dict) -> None:
+    """Replace only our reserved receipt, after the full new record is durable."""
+    fd, temporary = tempfile.mkstemp(prefix=".hy3d-receipt-", dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            _write_receipt(stream, result)
+        os.replace(temporary, path)
+    finally:
+        # Preserve the reserved receipt if writing or replacing the temporary file fails.
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
 def _generate(args, config: Config) -> dict:
     body = build_request(
         model=args.model,
@@ -85,7 +99,7 @@ def _generate(args, config: Config) -> dict:
         return planned
     if args.receipt is None:
         raise ValueError("--receipt is required with --execute to preserve the original attempt")
-    # Reserve the output BEFORE any network call. Never overwrite an existing file.
+    # Reserve the output BEFORE any network call. Never overwrite a pre-existing file.
     fd = os.open(args.receipt, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as stream:
         _write_receipt(
@@ -95,29 +109,38 @@ def _generate(args, config: Config) -> dict:
                 "request_evidence": planned["request_evidence"],
             },
         )
+    try:
+        result = GlobalClient(config).submit(body)
+    except (APIError, ValueError, KeyboardInterrupt) as exc:
+        code = exc.code if isinstance(exc, APIError) else type(exc).__name__
+        failure = {
+            "attempt_state": "submission_not_confirmed",
+            "request_evidence": planned["request_evidence"],
+            "error": {
+                "code": code,
+                "message": "Submission failed or was interrupted; consult terminal diagnostics.",
+                "request_id": exc.request_id if isinstance(exc, APIError) else None,
+            },
+            "next_step": "Check the original operation; do not resubmit automatically.",
+        }
         try:
-            result = GlobalClient(config).submit(body)
-        except (APIError, ValueError, KeyboardInterrupt) as exc:
-            code = exc.code if isinstance(exc, APIError) else type(exc).__name__
-            failure = {
-                "attempt_state": "submission_not_confirmed",
-                "request_evidence": planned["request_evidence"],
-                "error": {
-                    "code": code,
-                    "message": str(exc),
-                    "request_id": exc.request_id if isinstance(exc, APIError) else None,
-                },
-                "next_step": "Check the original operation; do not resubmit automatically.",
-            }
-            stream.seek(0)
-            stream.truncate()
-            _write_receipt(stream, failure)
+            _replace_receipt(args.receipt, failure)
+        except (OSError, KeyboardInterrupt):
+            print(json.dumps(failure, ensure_ascii=False, indent=2))
             raise ValueError(
-                f"{exc}. Original attempt saved; do not resubmit automatically."
+                f"{exc}. Failure receipt could not be persisted. "
+                "Prepared record retained; do not resubmit automatically."
             ) from exc
-        stream.seek(0)
-        stream.truncate()
-        _write_receipt(stream, {"attempt_state": "submission_receipt_received", **result})
+        raise ValueError(f"{exc}. Original attempt saved; do not resubmit automatically.") from exc
+    try:
+        _replace_receipt(args.receipt, {"attempt_state": "submission_receipt_received", **result})
+    except (OSError, KeyboardInterrupt) as exc:
+        # The task already exists. Never hide its ID behind a disk error.
+        print(json.dumps(result, ensure_ascii=False, indent=2))
+        raise ValueError(
+            "Submission accepted, but receipt persistence failed. "
+            "Save the JobId/RequestId printed above. Prepared record retained; do not resubmit."
+        ) from exc
     return result
 
 

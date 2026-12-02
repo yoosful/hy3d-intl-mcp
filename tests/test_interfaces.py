@@ -125,7 +125,11 @@ def test_mcp_submit_errors_propagate(monkeypatch):
     fake.submit.side_effect = core.APIError("AuthFailure", "denied")
     monkeypatch.setattr(server, "GlobalClient", lambda: fake)
     with pytest.raises(core.APIError, match="AuthFailure"):
-        server.hy3d_submit_generation(model="3.1", prompt="chair")
+        from functools import partial
+
+        import anyio
+
+        anyio.run(partial(server.hy3d_submit_generation, model="3.1", prompt="chair"))
     assert fake.submit.call_count == 1
 
 
@@ -153,3 +157,150 @@ def test_mcp_schema_model_required_and_english():
         "\u4e00" <= ch <= "\u9fff"
         for ch in json.dumps([t.model_dump() for t in tools], ensure_ascii=False)
     )
+
+
+@pytest.mark.parametrize("failure", ["write", "flush", "fsync", "replace", "interrupt"])
+def test_accepted_job_survives_receipt_persistence_failure(failure, tmp_path, monkeypatch, capsys):
+    cli = module("cli")
+    fake = Mock()
+    fake.submit.return_value = {
+        "provider_response": {"JobId": "accepted-job", "RequestId": "accepted-request"},
+        "request_evidence": {"requested_model": "3.1"},
+    }
+    monkeypatch.setattr(cli, "GlobalClient", lambda config: fake)
+    if failure in {"write", "flush", "interrupt"}:
+        original = cli._write_receipt
+        count = 0
+
+        def fail_second_write(stream, result):
+            nonlocal count
+            count += 1
+            if count == 2:
+                if failure == "flush":
+
+                    class FlushFailure:
+                        def write(self, text):
+                            return stream.write(text)
+
+                        def flush(self):
+                            raise OSError("flush unavailable")
+
+                    return original(FlushFailure(), result)
+                raise KeyboardInterrupt() if failure == "interrupt" else OSError("disk unavailable")
+            return original(stream, result)
+
+        monkeypatch.setattr(cli, "_write_receipt", fail_second_write)
+    elif failure == "fsync":
+        original = cli.os.fsync
+        count = 0
+
+        def fail_second_sync(fd):
+            nonlocal count
+            count += 1
+            if count == 2:
+                raise OSError("sync unavailable")
+            return original(fd)
+
+        monkeypatch.setattr(cli.os, "fsync", fail_second_sync)
+    else:
+        monkeypatch.setattr(cli.os, "replace", Mock(side_effect=OSError("replace unavailable")))
+    path = tmp_path / "receipt.json"
+    assert (
+        cli.main(
+            ["generate", "--model", "3.1", "--prompt", "chair", "--execute", "--receipt", str(path)]
+        )
+        == 1
+    )
+    output = capsys.readouterr()
+    assert "accepted-job" in output.out
+    assert "accepted-request" in output.out
+    assert "do not resubmit" in output.err.lower()
+    assert json.loads(path.read_text())["attempt_state"] == "prepared_not_confirmed_submitted"
+    assert fake.submit.call_count == 1
+
+
+def test_failure_receipt_does_not_store_input_echo(tmp_path, monkeypatch, capsys):
+    cli = module("cli")
+    core = importlib.import_module("hy3d_intl.core")
+    fake = Mock()
+    fake.submit.side_effect = core.APIError(
+        "ClientNetworkError", "failure for private-prompt-marker"
+    )
+    monkeypatch.setattr(cli, "GlobalClient", lambda config: fake)
+    path = tmp_path / "failure.json"
+    assert (
+        cli.main(
+            [
+                "generate",
+                "--model",
+                "3.1",
+                "--prompt",
+                "private-prompt-marker",
+                "--execute",
+                "--receipt",
+                str(path),
+            ]
+        )
+        == 1
+    )
+    assert "private-prompt-marker" not in path.read_text()
+
+
+def test_mcp_live_tools_are_async():
+    import inspect
+
+    server = module("server")
+    for name in ["hy3d_submit_generation", "hy3d_query_job", "hy3d_wait_job"]:
+        assert inspect.iscoroutinefunction(getattr(server, name))
+
+
+def test_mcp_wait_does_not_block_other_tasks(monkeypatch):
+    import time
+
+    import anyio
+
+    server = module("server")
+    ticks = []
+    observations = []
+
+    class SlowClient:
+        def query(self, job_id):
+            time.sleep(0.06)
+            observations.append(len(ticks))
+            return {"provider_response": {"Status": "DONE"}}
+
+        def wait(self, *args, **kwargs):
+            return self.query("j1")
+
+    monkeypatch.setattr(server, "GlobalClient", SlowClient)
+
+    async def run():
+        async def ticker():
+            for _ in range(4):
+                await anyio.sleep(0.005)
+                ticks.append(1)
+
+        async with anyio.create_task_group() as tasks:
+            tasks.start_soon(ticker)
+            await server.mcp.call_tool("hy3d_wait_job", {"job_id": "j1"})
+
+    anyio.run(run)
+    assert observations[0] > 0, "SDK calls must not block the MCP event loop"
+
+
+def test_mcp_wait_cancellation_stops_further_queries(monkeypatch):
+    import anyio
+
+    server = module("server")
+    fake = Mock()
+    fake.query.return_value = {"provider_response": {"Status": "RUN"}}
+    monkeypatch.setattr(server, "GlobalClient", lambda: fake)
+
+    async def run():
+        with anyio.move_on_after(0.04) as scope:
+            await server.hy3d_wait_job("j1", max_queries=3, interval_seconds=1)
+        assert scope.cancel_called is True
+
+    anyio.run(run)
+    assert fake.query.call_count == 1
+    assert fake.submit.call_count == 0

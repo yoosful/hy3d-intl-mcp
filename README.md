@@ -118,7 +118,7 @@ Explicit submission requires a **new receipt path**. Existing files are never ov
 uv run --no-sync hy3d-intl generate --model 3.1 --prompt 'A small wooden chair' --execute --receipt ./chair-receipt.json
 ```
 
-The CLI reserves a private receipt before calling the API and records success or failure without prompt/image contents. Receipts include result URLs, which may be signed; keep them private. It never automatically resubmits an uncertain attempt. If interrupted or timed out, inspect the original operation before trying again.
+The CLI reserves a private receipt before calling the API, then atomically replaces it after writing and syncing the new record. If persistence fails after acceptance, it prints the accepted JobId/RequestId and retains the prepared record; do not resubmit. It does not copy input prompts/images into receipts, and failure records store only safe error metadata. Successful provider fields are unchanged and could contain provider-echoed input. Receipts include result URLs, which may be signed; keep them private. If interrupted or timed out, inspect the original operation before trying again.
 
 Query the JobId from that receipt in the **same region**:
 

@@ -353,7 +353,7 @@ def make_sdk_client(config: Config):
         "hunyuan",
     ):
         raise ValueError("Incorrect SDK installation; install the isolated international SDK")
-    logging.getLogger("tencentcloud").setLevel(logging.WARNING)
+    logging.getLogger("tencentcloud_sdk_common").setLevel(logging.WARNING)
     profile = ClientProfile(
         httpProfile=HttpProfile(endpoint=ENDPOINT, reqTimeout=config.timeout_seconds),
         language="en-US",
@@ -435,14 +435,7 @@ class GlobalClient:
     def wait(
         self, job_id: str, *, max_queries: int = 3, interval_seconds: float = 10
     ) -> dict[str, Any]:
-        if type(max_queries) is not int or not 1 <= max_queries <= 60:
-            raise ValueError("max_queries must be an integer between 1 and 60")
-        if (
-            isinstance(interval_seconds, bool)
-            or not isinstance(interval_seconds, (int, float))
-            or not 0 <= interval_seconds <= 60
-        ):
-            raise ValueError("interval_seconds must be between 0 and 60")
+        validate_wait_options(max_queries, interval_seconds)
         for index in range(max_queries):
             result = self.query(job_id)
             status = result["provider_response"].get("Status")
@@ -460,3 +453,14 @@ class GlobalClient:
                 time.sleep(interval_seconds)
         result["polling_exhausted"] = True
         return result
+
+
+def validate_wait_options(max_queries: int, interval_seconds: float) -> None:
+    if type(max_queries) is not int or not 1 <= max_queries <= 60:
+        raise ValueError("max_queries must be an integer between 1 and 60")
+    if (
+        isinstance(interval_seconds, bool)
+        or not isinstance(interval_seconds, (int, float))
+        or not 0 <= interval_seconds <= 60
+    ):
+        raise ValueError("interval_seconds must be between 0 and 60")

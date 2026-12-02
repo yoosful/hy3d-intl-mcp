@@ -60,7 +60,11 @@ def test_real_stdio_mcp_discovery_and_preview_without_credentials():
                 async with ClientSession(read, write) as session:
                     await session.initialize()
                     tools = await session.list_tools()
-                    assert len(tools.tools) == 6
+                    assert len(tools.tools) == 7
+                    catalog = await session.call_tool("hy3d_list_models", {})
+                    assert catalog.isError is False
+                    assert len(catalog.structuredContent["models"]) == 12
+                    assert catalog.structuredContent["live_api_called"] is False
                     check = await session.call_tool("hy3d_check_config", {})
                     assert check.isError is False
                     assert check.structuredContent["credentials_present"] is False

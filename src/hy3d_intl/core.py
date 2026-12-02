@@ -70,7 +70,11 @@ def check_config(config: Config | None = None) -> dict[str, Any]:
 
 
 def capabilities() -> dict[str, Any]:
+    from .discovery import list_models
+
     return {
+        "generation_backend": "legacy_global_pro",
+        "tokenhub_catalog": list_models(),
         "product": "Tencent HY 3D Global Pro",
         "endpoint": ENDPOINT,
         "api_version": API_VERSION,

@@ -141,6 +141,7 @@ def test_mcp_schema_model_required_and_english():
     by_name = {tool.name: tool for tool in tools}
     assert set(by_name) == {
         "hy3d_list_capabilities",
+        "hy3d_list_models",
         "hy3d_check_config",
         "hy3d_preview_generation",
         "hy3d_submit_generation",

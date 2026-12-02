@@ -1,0 +1,140 @@
+{
+  "last_verified": "2026-12-02",
+  "source": "TokenHub DescribeModelList, international site, full Vision catalog",
+  "documentation": "https://www.tencentcloud.com/document/product/1300/78934",
+  "models": [
+    {
+      "model_id": "hy-3d-3.6",
+      "name": "Hy3D 3.6",
+      "category": "generation",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/141364",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-3.1",
+      "name": "Hy3D 3.1",
+      "category": "generation",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore",
+        "na-siliconvalley"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137181",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-texture-3.6",
+      "name": "Hy3D Texture 3.6",
+      "category": "texturing",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/141615",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-format",
+      "name": "Hy3D Format",
+      "category": "format_conversion",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137182",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-retopology",
+      "name": "Hy3D Retopology",
+      "category": "retopology",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137778",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-rigging",
+      "name": "Hy3D Rigging",
+      "category": "rigging",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137779",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-texture",
+      "name": "Hy3D Texture",
+      "category": "texturing",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137183",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-uv",
+      "name": "Hy3D UV",
+      "category": "uv_unwrapping",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137777",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-component",
+      "name": "Hy3D Component",
+      "category": "component_splitting",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137176",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-express",
+      "name": "Hy3D Express",
+      "category": "generation",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/137175",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-polygen-image-3.0",
+      "name": "Hy3D Polygen Image 3.0",
+      "category": "polygen_image",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/132252",
+      "generation_adapter": "not_implemented"
+    },
+    {
+      "model_id": "hy-3d-polygen-mesh-3.0",
+      "name": "Hy3D Polygen Mesh 3.0",
+      "category": "polygen_mesh",
+      "platform_status": "online",
+      "international_regions": [
+        "ap-singapore"
+      ],
+      "api_reference": "https://cloud.tencent.com/document/product/1823/132252",
+      "generation_adapter": "not_implemented"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from .core import APIError, Config, GlobalClient, build_request, capabilities, check_config, preview
+from .discovery import list_models
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -17,6 +18,19 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("capabilities", help="List model versions and supported modes; no network")
     commands.add_parser("check-config", help="Check credential presence; no network")
+    models = commands.add_parser("models", help="Current TokenHub HY3D catalog; offline by default")
+    models.add_argument(
+        "--live", action="store_true", help="Read-only query using existing thcli login"
+    )
+    models.add_argument(
+        "--check-access", action="store_true", help="Also query activation/funding; requires --live"
+    )
+    models.add_argument(
+        "--region", default="ap-singapore", help="Explicit discovery region; default ap-singapore"
+    )
+    models.add_argument(
+        "--profile", help="Existing thcli international profile; does not change defaults"
+    )
     generate = commands.add_parser(
         "generate", help="Preview by default; --execute submits one paid job"
     )
@@ -147,6 +161,15 @@ def _generate(args, config: Config) -> dict:
 def main(argv: list[str] | None = None) -> int:
     args = _parser().parse_args(argv)
     try:
+        if args.command == "models":
+            result = list_models(
+                live=args.live,
+                check_access=args.check_access,
+                region=args.region,
+                profile=args.profile,
+            )
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
         config = Config.from_env()
         if getattr(args, "region", None):
             config = Config(args.region, config.timeout_seconds)

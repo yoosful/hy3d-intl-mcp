@@ -4,8 +4,8 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hy3d-intl-mcp"
-version = "0.1.0"
-description = "English MCP and CLI for Tencent HY 3D Global with explicit model selection"
+version = "0.2.0"
+description = "English HY3D catalog and account-access discovery with explicit Global Pro generation"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = ["mcp>=1.20,<2", "tencentcloud-sdk-python-intl-en>=3.1.214", "Pillow>=11,<13"]

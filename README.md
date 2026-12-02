@@ -1,17 +1,54 @@
 # HY3D Global MCP
 
-English MCP server and CLI for **Tencent HY 3D Global Pro**. Community-maintained, not an official Tencent plugin. Calls the hosted international API; does not run model weights locally.
+English MCP server and CLI with **current TokenHub HY3D model discovery** and **legacy Tencent HY 3D Global Pro generation**. Community-maintained, not an official Tencent plugin. Uses hosted APIs; does not run model weights locally.
 
 **Every generation requires an explicit model version. No implicit default, "latest" alias, China-side fallback, or automatic submission retry.**
 
-## Which model does it call?
+## Current model catalog and generation support
 
-The request sends the exact `model` value through the official international SDK to `hunyuan.intl.tencentcloudapi.com`, service `hunyuan`, API version `2023-09-01`.
+Last verified: **2026-12-02**, authenticated international TokenHub control-plane query covering the full Vision catalog. Twelve HY3D entries are online. A static documentation list omits Texture 3.6 and the two PolyGen entries, so live discovery filters the `hy-3d-` prefix instead of using a fixed ID allowlist.
 
-| Explicit model | Product/API selection | Generation modes | Additional image views | Evidence boundary |
-| --- | --- | --- | --- | --- |
-| `3.0` | Tencent HY 3D Global Pro, `Model="3.0"` | Normal, Geometry, LowPoly, Sketch | left, right, back | The provider does not report its model/checkpoint ID |
-| `3.1` | Tencent HY 3D Global Pro, `Model="3.1"` | Normal, Geometry | left, right, back, top, bottom, left_front, right_front | The provider does not report its model/checkpoint ID |
+| Model ID / API value | API surface | Purpose | International regions | Platform status | This repository |
+| --- | --- | --- | --- | --- | --- |
+| `hy-3d-3.6` | TokenHub | 3D generation; current detailed guide specifies image input | Singapore | online | Discovery only |
+| `hy-3d-3.1` | TokenHub | 3D generation | Singapore, Silicon Valley | online | Discovery only |
+| `hy-3d-express` | TokenHub | Express 3D generation | Singapore | online | Discovery only |
+| `hy-3d-texture-3.6` | TokenHub | Texture 3.6 | Singapore | online | Discovery only |
+| `hy-3d-texture` | TokenHub | Texture generation | Singapore | online | Discovery only |
+| `hy-3d-component` | TokenHub | Component splitting | Singapore | online | Discovery only |
+| `hy-3d-format` | TokenHub | Format conversion | Singapore | online | Discovery only |
+| `hy-3d-retopology` | TokenHub | Retopology | Singapore | online | Discovery only |
+| `hy-3d-rigging` | TokenHub | Rigging | Singapore | online | Discovery only |
+| `hy-3d-uv` | TokenHub | UV unwrapping | Singapore | online | Discovery only |
+| `hy-3d-polygen-image-3.0` | TokenHub | PolyGen Image 3.0, catalog entry | Singapore | online | Discovery only |
+| `hy-3d-polygen-mesh-3.0` | TokenHub | PolyGen Mesh 3.0, catalog entry | Singapore | online | Discovery only |
+| `3.0` | Legacy Global Pro | Normal, Geometry, LowPoly, Sketch; left/right/back additional views | Singapore, Frankfurt, Silicon Valley | Documented API value; not a TokenHub catalog ID | Generation implemented |
+| `3.1` | Legacy Global Pro | Normal, Geometry; seven possible additional view angles | Singapore, Frankfurt, Silicon Valley | Documented API value; not a TokenHub catalog ID | Generation implemented |
+
+Singapore = `ap-singapore`, Silicon Valley = `na-siliconvalley`, Frankfurt = `eu-frankfurt`. These are model access regions, not independent verification of physical inference placement. The packaged catalog stores public model metadata only, not anyone's account activation or quota.
+
+**Online is not account activation.** Live `check_access` additionally reads account endpoints and reports `active_postpaid`, `active_quota_only`, `active_no_confirmed_funding`, `not_activated`, or unsupported-region/model status. It never enables payment, claims free quota or generates a model. API-key restrictions, account balance and successful inference remain unverified.
+
+### Query the current catalog or account readiness
+
+```bash
+# Offline, account-neutral snapshot. No credentials or network.
+uv run --no-sync hy3d-intl models
+# Live platform catalog using the existing international thcli login.
+uv run --no-sync hy3d-intl models --live --region ap-singapore
+# Also read account activation/funding; no paid inference or account changes.
+uv run --no-sync hy3d-intl models --live --check-access --region ap-singapore
+# Optional: select an existing thcli profile without changing defaults.
+uv run --no-sync hy3d-intl models --live --check-access --profile YOUR_EXISTING_PROFILE
+```
+
+Live discovery requires separately installed/authenticated `thcli` on PATH, verified with version 1.0.2. It runs only `models list` and `endpoint list`, with explicit `--site intl` and the requested region, and checks every page. It neither copies credentials nor reads/creates plaintext API keys. Raw endpoint names, account IDs and key fields are not returned. Readiness output contains private account funding information; do not commit or publish it.
+
+### What the generation tool actually calls
+
+The existing generation tool remains on `hunyuan.intl.tencentcloudapi.com`, service `hunyuan`, API version `2023-09-01`. It sends the explicit `Model="3.0"` or `Model="3.1"` value. **It does not call TokenHub 3.6**, and TokenHub IDs are rejected rather than guessed or mapped silently.
+
+The current [TokenHub 3.6 guide](https://www.tencentcloud.com/document/product/1300/86390) uses `https://tokenhub-intl.tencentcloudmaas.com/v1/api/3d/submit` and `/v1/api/3d/query`, bearer API-key authentication, lowercase fields, and `model="hy-3d-3.6"`. That is a different request contract from legacy Global Pro. The summary model list mentions text and images, but the detailed 3.6 submission guide and live catalog input metadata specify images. This repository does not infer text support from the summary or port a generation adapter in a catalog-only update.
 
 The [official submission contract](https://www.tencentcloud.com/document/product/1284/75540) states:
 
@@ -19,7 +56,7 @@ The [official submission contract](https://www.tencentcloud.com/document/product
 > "Defaults to 3.0, with optional choices: 3.0, 3.1"
 > "When selecting version 3.1, the [LowPoly] and [Sketch] parameter is unavailable"
 
-This server deliberately does **not** use that provider default. Omitting `model` fails locally before any network request.
+The legacy generation adapter deliberately does **not** use that provider default. Omitting `model` fails locally before any network request.
 
 Submission returns `JobId` and `RequestId`. The [query contract](https://www.tencentcloud.com/document/product/1284/75541) returns status, errors, result files and `RequestId`, but **no model field**. A successful live task establishes that the selected request is accepted and runs; it does not independently establish Tencent's internal checkpoint. Do not equate these API versions with an open-weight repository or claim a checkpoint match.
 
@@ -60,7 +97,7 @@ export TENCENTCLOUD_SECRET_KEY='your-international-account-secret-key'
 # export HY3D_TIMEOUT_SECONDS='30'
 ```
 
-Prefer temporary, scoped credentials. Do not put real credentials into a repository, MCP config example or shell command arguments. This package does not load `.env` automatically and does not read existing CLI credential files. Presence checks do not verify CAM permissions, product activation, account eligibility, or available quota.
+Prefer temporary, scoped credentials. Do not put real credentials into a repository, MCP config example or shell command arguments. The generation adapter does not load `.env` automatically or read existing CLI credential files. Optional live discovery lets thcli use its existing login independently. Presence checks do not verify CAM permissions, product activation, account eligibility, or available quota.
 
 ## MCP setup
 
@@ -83,7 +120,8 @@ The client must inherit the credential environment. If it cannot, use that clien
 
 | Tool | Purpose | Live API call |
 | --- | --- | --- |
-| `hy3d_list_capabilities` | Documented versions, modes, routing and evidence limits | No |
+| `hy3d_list_capabilities` | Legacy versions, current catalog snapshot and evidence limits | No |
+| `hy3d_list_models` | Offline catalog or live TokenHub model/account discovery | Optional, read-only |
 | `hy3d_check_config` | Credential presence, not authentication/permissions | No |
 | `hy3d_preview_generation` | Validate and preview the request, explicit model required | No |
 | `hy3d_submit_generation` | Submit one generation task, explicit model required | Yes, potentially billable |
@@ -135,9 +173,9 @@ Use `--multi-view-json` with an array of `{"view":"left","image_url":"https://..
 
 ## Scope and verification
 
-Only the documented **Global Pro submission/query** pair is implemented. The China-side community MCP's texture, component, UV, simplification, rigging, motion and conversion APIs are not ported by changing the hostname. International availability requires separate evidence before those features can be added.
+Generation implements only the documented **legacy Global Pro submission/query** pair. Discovery covers the current TokenHub catalog and optional account activation. TokenHub 3.6, Express and processing entries are discoverable, but their invocation adapters are not implemented. International catalog availability does not make changing a legacy hostname or model enum sufficient.
 
-Contract sources and the official international SDK establish the model values and routing. Automated tests cover request validation, SDK configuration, exact model serialization, no retries, receipt privacy, English schemas, and a real STDIO MCP session with no live API calls. **No paid live job is part of this repository's verification.** Authentication, product entitlement and actual generated assets remain unverified until an authorized live test.
+Contract sources and the official international SDK establish the model values and routing. Automated tests cover request validation, SDK configuration, exact model serialization, no retries, receipt privacy, English schemas, and a real STDIO MCP session with no live API calls. **No paid live job is part of this repository's verification.** Authenticated TokenHub read-only discovery is verified; legacy generation authentication, API-key scope and actual generated assets remain unverified.
 
 The installed machine-wide CLI action catalog may be older than the API documentation. This package calls the official international SDK directly rather than assuming those CLI actions exist.
 
@@ -151,10 +189,14 @@ uv run ruff format --check .
 uv build
 ```
 
-Contract checked: **2026-12-02**. To update, compare the links below and current international SDK, replace the model/region/response facts, update validation and tests, then run an explicitly authorized live task only if needed. Never replace requested-model evidence with a claim about an unreported backend.
+Contract checked: **2026-12-02**. To update, run the live discovery command, replace only public catalog fields in the snapshot, compare the links below and current international SDK, update validation and tests, then run an explicitly authorized live task only if needed. Never replace requested-model evidence with a claim about an unreported backend.
 
 ### Sources
 
+- [Current TokenHub model list](https://www.tencentcloud.com/document/product/1300/78934)
+- [TokenHub discovery and regional endpoints](https://www.tencentcloud.com/document/product/1300/78941)
+- [TokenHub 3.6 invocation contract](https://www.tencentcloud.com/document/product/1300/86390)
+- Model-specific official references are embedded in `src/hy3d_intl/model_catalog.json`; newly cataloged PolyGen entries are not treated as verified invocation contracts
 - [Global Pro submission and model versions](https://www.tencentcloud.com/document/product/1284/75540)
 - [Global Pro query and response fields](https://www.tencentcloud.com/document/product/1284/75541)
 - [Common parameters and supported request regions](https://www.tencentcloud.com/document/api/1284/75534)

@@ -18,6 +18,7 @@ from .core import (
     preview,
     validate_wait_options,
 )
+from .discovery import list_models
 
 READ_ONLY = ToolAnnotations(readOnlyHint=True, destructiveHint=False, idempotentHint=True)
 SUBMISSION = ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False)
@@ -130,6 +131,41 @@ def _request(
 def hy3d_list_capabilities() -> dict[str, Any]:
     """List documented Global models, modes, API routing and model-evidence limits. No API calls."""
     return capabilities()
+
+
+@mcp.tool(annotations=READ_ONLY)
+async def hy3d_list_models(
+    live: Annotated[
+        bool, Field(description="Query current TokenHub catalog using existing thcli login.")
+    ] = False,
+    check_access: Annotated[
+        bool, Field(description="Also check account activation/funding; requires live=true.")
+    ] = False,
+    region: Annotated[
+        Literal["ap-singapore", "na-siliconvalley", "eu-frankfurt"],
+        Field(description="International request region to check."),
+    ] = "ap-singapore",
+    profile: Annotated[
+        str | None, Field(description="Existing thcli profile; credentials are never copied.")
+    ] = None,
+) -> dict[str, Any]:
+    """Discover TokenHub HY3D models. Offline snapshot by default; optional live account check.
+
+    Uses only read-only control-plane queries. Online does not mean account activated.
+    No generation, free-quota claim, activation, API-key creation or login is performed.
+    TokenHub model IDs are not accepted by the legacy generation tool.
+    """
+    from functools import partial
+
+    return await anyio.to_thread.run_sync(
+        partial(
+            list_models,
+            live=live,
+            check_access=check_access,
+            region=region,
+            profile=profile,
+        )
+    )
 
 
 @mcp.tool(annotations=READ_ONLY)
